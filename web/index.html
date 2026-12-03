@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
+  <title>StockTienda · Inventario</title>
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- ============ AUTENTICACIÓN ============ -->
+  <section id="auth-view" class="auth hidden">
+    <div class="auth-card">
+      <div class="brand">
+        <img src="img/icon.svg" alt="" width="44" height="44" />
+        <div>
+          <h1>StockTienda</h1>
+          <p>Inventario para tu tienda</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="login" role="tab">Iniciar sesión</button>
+        <button class="tab" data-tab="register" role="tab">Crear cuenta</button>
+      </div>
+
+      <form id="login-form" class="form" autocomplete="on">
+        <label>Usuario
+          <input name="username" required autocomplete="username" />
+        </label>
+        <label>Contraseña
+          <input name="password" type="password" required autocomplete="current-password" />
+        </label>
+        <p class="error" data-error></p>
+        <button class="btn primary" type="submit">Entrar</button>
+      </form>
+
+      <form id="register-form" class="form hidden" autocomplete="off">
+        <label>Nombre completo
+          <input name="fullName" required maxlength="60" />
+        </label>
+        <label>Usuario
+          <input name="username" required minlength="3" maxlength="30" pattern="[a-zA-Z0-9_.]+" title="Letras, números, punto o guion bajo" />
+        </label>
+        <label>Contraseña
+          <input name="password" type="password" required minlength="6" autocomplete="new-password" />
+        </label>
+        <label>Confirmar contraseña
+          <input name="confirm" type="password" required minlength="6" autocomplete="new-password" />
+        </label>
+        <p class="error" data-error></p>
+        <button class="btn primary" type="submit">Registrarme</button>
+      </form>
+
+      <p class="platform-note"><span class="platform-badge" data-platform></span></p>
+    </div>
+  </section>
+
+  <!-- ============ APLICACIÓN ============ -->
+  <section id="app-view" class="hidden">
+    <header class="topbar">
+      <div class="brand small">
+        <img src="img/icon.svg" alt="" width="30" height="30" />
+        <strong>StockTienda</strong>
+        <span class="platform-badge" data-platform></span>
+      </div>
+      <div class="user">
+        <span>Hola, <strong id="user-name"></strong></span>
+        <button id="logout-btn" class="btn ghost">Cerrar sesión</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="stats">
+        <div class="stat"><span>Productos</span><strong id="stat-products">0</strong></div>
+        <div class="stat"><span>Unidades en existencia</span><strong id="stat-units">0</strong></div>
+        <div class="stat"><span>Valor del inventario</span><strong id="stat-value">$0.00</strong></div>
+        <div class="stat warn"><span>Con stock bajo</span><strong id="stat-low">0</strong></div>
+      </section>
+
+      <section class="toolbar">
+        <input id="search" type="search" placeholder="Buscar por nombre, código o proveedor…" />
+        <select id="filter-category"><option value="">Todas las categorías</option></select>
+        <button id="new-btn" class="btn primary">+ Nuevo producto</button>
+      </section>
+
+      <section class="card">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Código</th><th>Producto</th><th>Categoría</th>
+              <th class="num">Precio</th><th class="num">Existencias</th><th>Actualizado</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="product-rows"></tbody>
+        </table>
+        <div id="empty" class="empty hidden">
+          <p>Todavía no tienes productos registrados.</p>
+          <button id="seed-btn" class="btn ghost">Cargar productos de ejemplo</button>
+        </div>
+      </section>
+    </main>
+  </section>
+
+  <!-- ============ FORMULARIO (crear / editar) ============ -->
+  <dialog id="product-dialog">
+    <form id="product-form" class="form" method="dialog">
+      <h2 id="dialog-title">Nuevo producto</h2>
+      <input type="hidden" name="id" />
+      <div class="grid">
+        <label>Código (SKU)
+          <input name="code" required maxlength="20" placeholder="BEB-001" />
+        </label>
+        <label>Categoría
+          <select name="category" required></select>
+        </label>
+        <label class="span2">Nombre del producto
+          <input name="name" required maxlength="80" placeholder="Agua purificada 600 ml" />
+        </label>
+        <label>Precio de venta ($)
+          <input name="price" type="number" min="0" step="0.01" required />
+        </label>
+        <label>Existencias
+          <input name="stock" type="number" min="0" step="1" required />
+        </label>
+        <label>Stock mínimo
+          <input name="minStock" type="number" min="0" step="1" required value="5" />
+        </label>
+        <label>Proveedor
+          <input name="supplier" maxlength="60" />
+        </label>
+        <label class="span2">Descripción
+          <textarea name="description" rows="2" maxlength="200"></textarea>
+        </label>
+      </div>
+      <p class="error" data-error></p>
+      <div class="actions">
+        <button type="button" id="cancel-btn" class="btn ghost">Cancelar</button>
+        <button type="submit" class="btn primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/products.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

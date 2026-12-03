@@ -1,0 +1,32 @@
+{
+  "name": "stocktienda",
+  "productName": "StockTienda",
+  "version": "1.0.0",
+  "description": "Inventario de tienda con versión web y de escritorio (Electron). Laboratorio 3.",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "web": "npx --yes serve web -l 5173",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "sv.lab3.stocktienda",
+    "productName": "StockTienda",
+    "files": [
+      "electron/**",
+      "web/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  },
+  "allowScripts": {
+    "electron@45.6.0": true
+  }
+}
