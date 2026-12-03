@@ -80,6 +80,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #99d5cf; border-c
 .stat.warn { background: var(--warn-bg); border-color: #fed7aa; }
 .toolbar { display: flex; gap: 12px; margin-bottom: 16px; }
 .toolbar input { flex: 1; }
+.count { margin: -6px 0 10px; font-size: 13px; color: var(--muted); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table th {

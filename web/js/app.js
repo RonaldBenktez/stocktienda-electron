@@ -122,6 +122,9 @@
       .join('');
 
     $('#empty').classList.toggle('hidden', all.length > 0);
+    $('#product-count').textContent = all.length
+      ? (rows.length === all.length ? `${all.length} productos` : `Mostrando ${rows.length} de ${all.length} productos`)
+      : '';
     $('#stat-products').textContent = all.length;
     $('#stat-units').textContent = all.reduce((s, p) => s + p.stock, 0);
     $('#stat-value').textContent = money.format(all.reduce((s, p) => s + p.stock * p.price, 0));
@@ -130,11 +133,13 @@
 
   $('#search').addEventListener('input', renderProducts);
   $('#filter-category').addEventListener('change', renderProducts);
-  $('#seed-btn').addEventListener('click', () => {
-    Products.seed(user.id);
+  function loadSamples() {
+    const added = Products.seed(user.id);
     renderProducts();
-    toast('Productos de ejemplo cargados');
-  });
+    toast(added ? `Se agregaron ${added} productos de ejemplo` : 'Ya tienes todos los productos de ejemplo');
+  }
+  $('#seed-btn').addEventListener('click', loadSamples);
+  $('#seed-top-btn').addEventListener('click', loadSamples);
 
   // ---------- Formulario crear / editar ----------
   const dialog = $('#product-dialog');
