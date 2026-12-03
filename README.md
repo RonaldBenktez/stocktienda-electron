@@ -9,6 +9,7 @@ Laboratorio 3. Aplicación para llevar el inventario de una tienda pequeña. Tie
 - **Registro de usuarios e inicio de sesión.** Las contraseñas se guardan como hash SHA-256 con sal, nunca en texto plano.
 - **Formulario de productos** para crear y editar registros con estos campos: código (SKU), nombre, categoría, precio, existencias, stock mínimo, proveedor y descripción.
 - **Persistencia:** los datos se guardan en el almacenamiento local (`localStorage`) y se conservan al cerrar y volver a abrir la aplicación. Cada usuario ve solo sus productos.
+- **Ventas:** registro de ventas con varios productos, cliente y método de pago. Cada venta descuenta las existencias del inventario y no deja vender más de lo que hay. Historial con búsqueda, ingresos del día, producto más vendido y opción de anular una venta (devuelve las existencias).
 - Búsqueda, filtro por categoría, aviso de stock bajo y resumen del valor del inventario.
 - Botón "Cargar productos de ejemplo", con datos ficticios para la demostración.
 
@@ -62,6 +63,7 @@ web/                 Interfaz compartida (se publica como versión web)
   js/storage.js      Persistencia (localStorage)
   js/auth.js         Registro, inicio y cierre de sesión
   js/products.js     Crear, editar y eliminar productos; validaciones
+  js/sales.js        Registrar y anular ventas; descuenta existencias
   js/app.js          Controlador de la interfaz
 electron/
   main.js            Proceso principal: crea la ventana y carga web/index.html

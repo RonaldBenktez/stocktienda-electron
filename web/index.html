@@ -65,13 +65,17 @@
         <strong>StockTienda</strong>
         <span class="platform-badge" data-platform></span>
       </div>
+      <nav class="nav">
+        <button class="nav-btn active" data-view="inventory-view">Inventario</button>
+        <button class="nav-btn" data-view="sales-view">Ventas</button>
+      </nav>
       <div class="user">
         <span>Hola, <strong id="user-name"></strong></span>
         <button id="logout-btn" class="btn ghost">Cerrar sesión</button>
       </div>
     </header>
 
-    <main class="container">
+    <main id="inventory-view" class="container view">
       <section class="stats">
         <div class="stat"><span>Productos</span><strong id="stat-products">0</strong></div>
         <div class="stat"><span>Unidades en existencia</span><strong id="stat-units">0</strong></div>
@@ -101,7 +105,79 @@
         </div>
       </section>
     </main>
+
+    <!-- ============ VENTAS ============ -->
+    <main id="sales-view" class="container view hidden">
+      <section class="stats">
+        <div class="stat"><span>Ventas de hoy</span><strong id="stat-sales-today">0</strong></div>
+        <div class="stat"><span>Ingresos de hoy</span><strong id="stat-income-today">$0.00</strong></div>
+        <div class="stat"><span>Ingresos totales</span><strong id="stat-income-total">$0.00</strong></div>
+        <div class="stat"><span>Más vendido</span><strong id="stat-top" class="stat-text">—</strong></div>
+      </section>
+
+      <section class="toolbar">
+        <input id="sales-search" type="search" placeholder="Buscar por cliente, número o producto…" />
+        <select id="sales-filter-status">
+          <option value="">Todas las ventas</option>
+          <option value="completada">Completadas</option>
+          <option value="anulada">Anuladas</option>
+        </select>
+        <button id="new-sale-btn" class="btn primary">+ Nueva venta</button>
+      </section>
+
+      <section class="card">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>N.º</th><th>Fecha</th><th>Cliente</th><th>Productos</th>
+              <th>Pago</th><th class="num">Total</th><th>Estado</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="sale-rows"></tbody>
+        </table>
+        <div id="sales-empty" class="empty hidden">
+          <p>Todavía no has registrado ventas.</p>
+        </div>
+      </section>
+    </main>
   </section>
+
+  <!-- ============ NUEVA VENTA ============ -->
+  <dialog id="sale-dialog" class="wide">
+    <form id="sale-form" class="form">
+      <h2>Nueva venta</h2>
+      <div class="sale-add">
+        <label class="grow">Producto
+          <select id="sale-product"></select>
+        </label>
+        <label>Cantidad
+          <input id="sale-qty" type="number" min="1" step="1" value="1" />
+        </label>
+        <button type="button" id="sale-add-btn" class="btn">Agregar</button>
+      </div>
+
+      <table class="table cart">
+        <thead><tr><th>Producto</th><th class="num">Precio</th><th class="num">Cant.</th><th class="num">Subtotal</th><th></th></tr></thead>
+        <tbody id="cart-rows"></tbody>
+      </table>
+      <p id="cart-empty" class="cart-empty">Agrega productos a la venta.</p>
+      <p class="cart-total">Total: <strong id="cart-total">$0.00</strong></p>
+
+      <div class="grid">
+        <label>Cliente
+          <input id="sale-customer" maxlength="60" placeholder="Cliente general" />
+        </label>
+        <label>Método de pago
+          <select id="sale-payment"></select>
+        </label>
+      </div>
+      <p class="error" data-error></p>
+      <div class="actions">
+        <button type="button" id="sale-cancel-btn" class="btn ghost">Cancelar</button>
+        <button type="submit" class="btn primary">Registrar venta</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- ============ FORMULARIO (crear / editar) ============ -->
   <dialog id="product-dialog">
@@ -147,6 +223,7 @@
   <script src="js/storage.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/products.js"></script>
+  <script src="js/sales.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

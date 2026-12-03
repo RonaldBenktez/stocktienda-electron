@@ -44,6 +44,20 @@ const Products = (() => {
     return items[i];
   }
 
+  // Suma o resta existencias de varios productos a la vez (usado por las ventas).
+  // changes: [{ id, delta }]. Si algún producto quedaría negativo, no cambia nada.
+  function adjustStock(userId, changes) {
+    const items = list(userId);
+    for (const { id, delta } of changes) {
+      const p = items.find((x) => x.id === id);
+      if (!p) throw new Error('Uno de los productos ya no existe.');
+      if (p.stock + delta < 0) throw new Error(`No hay suficientes existencias de "${p.name}" (quedan ${p.stock}).`);
+      p.stock += delta;
+      p.updatedAt = new Date().toISOString();
+    }
+    Storage.set(key(userId), items);
+  }
+
   function remove(userId, id) {
     Storage.set(key(userId), list(userId).filter((x) => x.id !== id));
   }
@@ -63,5 +77,5 @@ const Products = (() => {
     });
   }
 
-  return { CATEGORIES, list, create, update, remove, seed };
+  return { CATEGORIES, list, create, update, remove, seed, adjustStock };
 })();

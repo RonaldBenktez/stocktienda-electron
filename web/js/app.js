@@ -34,8 +34,17 @@
     if (user) {
       $('#user-name').textContent = user.fullName;
       renderProducts();
+      renderSales();
     }
   }
+
+  // ---------- Navegación Inventario / Ventas ----------
+  document.querySelectorAll('.nav-btn').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.id !== btn.dataset.view));
+    })
+  );
 
   // ---------- Autenticación ----------
   document.querySelectorAll('.tab').forEach((tab) =>
@@ -178,6 +187,154 @@
         renderProducts();
         toast('Producto eliminado');
       }
+    }
+  });
+
+  // ---------- Ventas ----------
+  Sales.PAYMENT_METHODS.forEach((m) => $('#sale-payment').insertAdjacentHTML('beforeend', `<option>${esc(m)}</option>`));
+
+  const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
+
+  function renderSales() {
+    const all = Sales.list(user.id);
+    const done = all.filter((s) => s.status === 'completada');
+    const today = done.filter((s) => isToday(s.createdAt));
+
+    $('#stat-sales-today').textContent = today.length;
+    $('#stat-income-today').textContent = money.format(today.reduce((t, s) => t + s.total, 0));
+    $('#stat-income-total').textContent = money.format(done.reduce((t, s) => t + s.total, 0));
+    const units = {};
+    done.forEach((s) => s.items.forEach((l) => (units[l.name] = (units[l.name] || 0) + l.qty)));
+    const top = Object.entries(units).sort((a, b) => b[1] - a[1])[0];
+    $('#stat-top').textContent = top ? `${top[0]} (${top[1]})` : '—';
+
+    const q = $('#sales-search').value.trim().toLowerCase();
+    const status = $('#sales-filter-status').value;
+    const rows = all
+      .filter((s) => !status || s.status === status)
+      .filter((s) => !q || String(s.number) === q.replace('#', '') || s.customer.toLowerCase().includes(q) ||
+        s.items.some((l) => l.name.toLowerCase().includes(q)))
+      .sort((a, b) => b.number - a.number);
+
+    $('#sale-rows').innerHTML = rows
+      .map((s) => `<tr class="${s.status === 'anulada' ? 'cancelled' : ''}">
+          <td><code>#${s.number}</code></td>
+          <td><small>${dateFmt.format(new Date(s.createdAt))}</small></td>
+          <td>${esc(s.customer)}</td>
+          <td>${s.items.map((l) => `${l.qty}× ${esc(l.name)}`).join('<br>')}</td>
+          <td>${esc(s.paymentMethod)}</td>
+          <td class="num"><strong>${money.format(s.total)}</strong></td>
+          <td><span class="pill ${s.status === 'anulada' ? 'low' : 'ok'}">${s.status === 'anulada' ? 'Anulada' : 'Completada'}</span></td>
+          <td class="row-actions">${s.status === 'completada' ? `<button class="btn small danger" data-cancel-sale="${s.id}">Anular</button>` : ''}</td>
+        </tr>`)
+      .join('');
+    $('#sales-empty').classList.toggle('hidden', all.length > 0);
+  }
+
+  $('#sales-search').addEventListener('input', renderSales);
+  $('#sales-filter-status').addEventListener('change', renderSales);
+
+  $('#sale-rows').addEventListener('click', (e) => {
+    const id = e.target.dataset.cancelSale;
+    if (!id) return;
+    const s = Sales.list(user.id).find((x) => x.id === id);
+    if (s && confirm(`¿Anular la venta #${s.number}? Las existencias se devolverán al inventario.`)) {
+      try {
+        Sales.cancel(user.id, id);
+        renderSales();
+        renderProducts();
+        toast(`Venta #${s.number} anulada`);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+  });
+
+  // ---------- Formulario de nueva venta ----------
+  const saleDialog = $('#sale-dialog');
+  const saleForm = $('#sale-form');
+  let cart = []; // [{ productId, qty }]
+
+  function fillProductSelect() {
+    const products = Products.list(user.id).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    $('#sale-product').innerHTML = products.length
+      ? products.map((p) => `<option value="${p.id}" ${p.stock === 0 ? 'disabled' : ''}>${esc(p.name)} — ${money.format(p.price)} (quedan ${p.stock})</option>`).join('')
+      : '<option value="">No hay productos en el inventario</option>';
+  }
+
+  function renderCart() {
+    const products = Products.list(user.id);
+    let total = 0;
+    $('#cart-rows').innerHTML = cart
+      .map((c, i) => {
+        const p = products.find((x) => x.id === c.productId);
+        const sub = p.price * c.qty;
+        total += sub;
+        return `<tr>
+          <td>${esc(p.name)}</td>
+          <td class="num">${money.format(p.price)}</td>
+          <td class="num">${c.qty}</td>
+          <td class="num">${money.format(sub)}</td>
+          <td class="row-actions"><button type="button" class="btn small danger" data-remove-line="${i}">Quitar</button></td>
+        </tr>`;
+      })
+      .join('');
+    $('#cart-empty').classList.toggle('hidden', cart.length > 0);
+    $('#cart-total').textContent = money.format(total);
+  }
+
+  $('#new-sale-btn').addEventListener('click', () => {
+    cart = [];
+    $('#sale-customer').value = '';
+    $('#sale-payment').value = Sales.PAYMENT_METHODS[0];
+    $('#sale-qty').value = 1;
+    showError(saleForm);
+    fillProductSelect();
+    renderCart();
+    saleDialog.showModal();
+  });
+
+  $('#sale-add-btn').addEventListener('click', () => {
+    showError(saleForm);
+    const productId = $('#sale-product').value;
+    const qty = Number($('#sale-qty').value);
+    const p = Products.list(user.id).find((x) => x.id === productId);
+    if (!p) return showError(saleForm, new Error('Elige un producto.'));
+    if (!Number.isInteger(qty) || qty <= 0) return showError(saleForm, new Error('La cantidad debe ser un entero mayor que 0.'));
+    const line = cart.find((c) => c.productId === productId);
+    const inCart = line ? line.qty : 0;
+    if (inCart + qty > p.stock) {
+      return showError(saleForm, new Error(`Solo quedan ${p.stock} unidades de "${p.name}".`));
+    }
+    if (line) line.qty += qty;
+    else cart.push({ productId, qty });
+    $('#sale-qty').value = 1;
+    renderCart();
+  });
+
+  $('#cart-rows').addEventListener('click', (e) => {
+    const i = e.target.dataset.removeLine;
+    if (i === undefined) return;
+    cart.splice(Number(i), 1);
+    renderCart();
+  });
+
+  $('#sale-cancel-btn').addEventListener('click', () => saleDialog.close());
+
+  saleForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    try {
+      const sale = Sales.create(user.id, {
+        items: cart,
+        customer: $('#sale-customer').value,
+        paymentMethod: $('#sale-payment').value,
+      });
+      saleDialog.close();
+      renderSales();
+      renderProducts();
+      toast(`Venta #${sale.number} registrada: ${money.format(sale.total)}`);
+    } catch (err) {
+      showError(saleForm, err);
     }
   });
 
