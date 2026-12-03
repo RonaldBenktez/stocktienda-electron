@@ -94,7 +94,12 @@
     const form = e.currentTarget;
     showError(form);
     try {
-      const u = await busy(form, () => Auth.register(Object.fromEntries(new FormData(form))));
+      const u = await busy(form, async () => {
+        const created = await Auth.register(Object.fromEntries(new FormData(form)));
+        // Las cuentas nuevas empiezan con el inventario de ejemplo ya cargado.
+        await Products.seed(created.id).catch(() => {});
+        return created;
+      });
       form.reset();
       await render();
       toast(`Cuenta creada. ¡Hola, ${u.fullName}!`);
