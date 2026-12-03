@@ -66,6 +66,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #99d5cf; border-c
   display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px;
 }
 .platform-badge.web { background: #e0f2fe; color: #075985; }
+.platform-badge.cloud { background: #dcfce7; color: #166534; }
 .platform-badge.desktop { background: #ede9fe; color: #5b21b6; }
 
 /* ---------- App ---------- */
