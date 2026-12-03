@@ -26,13 +26,33 @@
     form.querySelector('[data-error]').textContent = err ? err.message || String(err) : '';
   }
 
+  // Desactiva el botón de envío mientras se espera al servidor.
+  async function busy(form, fn) {
+    const btn = form.querySelector('[type=submit]');
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Guardando…';
+    try {
+      return await fn();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+
   // ---------- Vistas ----------
-  function render() {
+  async function render() {
     user = Auth.currentUser();
+    $('#loading-view').classList.add('hidden');
     $('#auth-view').classList.toggle('hidden', Boolean(user));
     $('#app-view').classList.toggle('hidden', !user);
     if (user) {
       $('#user-name').textContent = user.fullName;
+      try {
+        await Promise.all([Products.load(), Sales.load()]);
+      } catch (err) {
+        toast(err.message);
+      }
       renderProducts();
       renderSales();
     }
@@ -60,9 +80,9 @@
     const form = e.currentTarget;
     showError(form);
     try {
-      const u = await Auth.login(Object.fromEntries(new FormData(form)));
+      const u = await busy(form, () => Auth.login(Object.fromEntries(new FormData(form))));
       form.reset();
-      render();
+      await render();
       toast(`Bienvenido, ${u.fullName}`);
     } catch (err) {
       showError(form, err);
@@ -74,17 +94,19 @@
     const form = e.currentTarget;
     showError(form);
     try {
-      const u = await Auth.register(Object.fromEntries(new FormData(form)));
+      const u = await busy(form, () => Auth.register(Object.fromEntries(new FormData(form))));
       form.reset();
-      render();
+      await render();
       toast(`Cuenta creada. ¡Hola, ${u.fullName}!`);
     } catch (err) {
       showError(form, err);
     }
   });
 
-  $('#logout-btn').addEventListener('click', () => {
-    Auth.logout();
+  $('#logout-btn').addEventListener('click', async () => {
+    await Auth.logout();
+    Products.clear();
+    Sales.clear();
     render();
   });
 
@@ -133,10 +155,15 @@
 
   $('#search').addEventListener('input', renderProducts);
   $('#filter-category').addEventListener('change', renderProducts);
-  function loadSamples() {
-    const added = Products.seed(user.id);
-    renderProducts();
-    toast(added ? `Se agregaron ${added} productos de ejemplo` : 'Ya tienes todos los productos de ejemplo');
+  async function loadSamples() {
+    toast('Cargando productos de ejemplo…');
+    try {
+      const added = await Products.seed(user.id);
+      renderProducts();
+      toast(added ? `Se agregaron ${added} productos de ejemplo` : 'Ya tienes todos los productos de ejemplo');
+    } catch (err) {
+      toast(err.message);
+    }
   }
   $('#seed-btn').addEventListener('click', loadSamples);
   $('#seed-top-btn').addEventListener('click', loadSamples);
@@ -162,15 +189,16 @@
   $('#new-btn').addEventListener('click', () => openForm(null));
   $('#cancel-btn').addEventListener('click', () => dialog.close());
 
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    showError(form);
     const data = Object.fromEntries(new FormData(form));
     try {
       if (data.id) {
-        Products.update(user.id, data.id, data);
+        await busy(form, () => Products.update(user.id, data.id, data));
         toast('Cambios guardados');
       } else {
-        Products.create(user.id, data);
+        await busy(form, () => Products.create(user.id, data));
         toast('Producto registrado');
       }
       dialog.close();
@@ -180,7 +208,7 @@
     }
   });
 
-  $('#product-rows').addEventListener('click', (e) => {
+  $('#product-rows').addEventListener('click', async (e) => {
     const editId = e.target.dataset.edit;
     const deleteId = e.target.dataset.delete;
     if (editId) {
@@ -188,9 +216,13 @@
     } else if (deleteId) {
       const p = Products.list(user.id).find((x) => x.id === deleteId);
       if (p && confirm(`¿Eliminar "${p.name}"?`)) {
-        Products.remove(user.id, deleteId);
-        renderProducts();
-        toast('Producto eliminado');
+        try {
+          await Products.remove(user.id, deleteId);
+          renderProducts();
+          toast('Producto eliminado');
+        } catch (err) {
+          toast(err.message);
+        }
       }
     }
   });
@@ -239,13 +271,13 @@
   $('#sales-search').addEventListener('input', renderSales);
   $('#sales-filter-status').addEventListener('change', renderSales);
 
-  $('#sale-rows').addEventListener('click', (e) => {
+  $('#sale-rows').addEventListener('click', async (e) => {
     const id = e.target.dataset.cancelSale;
     if (!id) return;
     const s = Sales.list(user.id).find((x) => x.id === id);
     if (s && confirm(`¿Anular la venta #${s.number}? Las existencias se devolverán al inventario.`)) {
       try {
-        Sales.cancel(user.id, id);
+        await Sales.cancel(user.id, id);
         renderSales();
         renderProducts();
         toast(`Venta #${s.number} anulada`);
@@ -326,14 +358,15 @@
 
   $('#sale-cancel-btn').addEventListener('click', () => saleDialog.close());
 
-  saleForm.addEventListener('submit', (e) => {
+  saleForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    showError(saleForm);
     try {
-      const sale = Sales.create(user.id, {
+      const sale = await busy(saleForm, () => Sales.create(user.id, {
         items: cart,
         customer: $('#sale-customer').value,
         paymentMethod: $('#sale-payment').value,
-      });
+      }));
       saleDialog.close();
       renderSales();
       renderProducts();
@@ -343,5 +376,13 @@
     }
   });
 
-  render();
+  // Si el servidor dice que la sesión expiró, vuelve a la pantalla de inicio.
+  window.addEventListener('stk:session-expired', () => {
+    Auth.expire();
+    Products.clear();
+    Sales.clear();
+    render();
+  });
+
+  Auth.init().then(render, () => render());
 })();

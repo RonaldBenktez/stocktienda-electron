@@ -1,11 +1,17 @@
-// Registros del inventario. Cada usuario tiene su propia lista de productos.
+// Productos del inventario, guardados en la tabla stk_products de Supabase.
+// Se mantiene una copia en memoria (cache) para pintar la interfaz rápido.
 const Products = (() => {
   const CATEGORIES = ['Bebidas', 'Abarrotes', 'Lácteos', 'Limpieza', 'Cuidado personal', 'Snacks', 'Otros'];
-  const key = (userId) => `stk_products_${userId}`;
+  let cache = [];
 
-  const list = (userId) => Storage.get(key(userId), []);
+  const list = () => cache;
 
-  function validate(data, userId) {
+  async function load() {
+    cache = (await rpc('stk_products_list', { p_token: Auth.token() })).map((p) => ({ ...p, price: Number(p.price) }));
+    return cache;
+  }
+
+  function validate(data) {
     const p = {
       code: String(data.code || '').trim().toUpperCase(),
       name: String(data.name || '').trim(),
@@ -21,48 +27,25 @@ const Products = (() => {
     if (!Number.isFinite(p.price) || p.price < 0) throw new Error('El precio debe ser 0 o mayor.');
     if (!Number.isInteger(p.stock) || p.stock < 0) throw new Error('Las existencias deben ser un número entero, 0 o mayor.');
     if (!Number.isInteger(p.minStock) || p.minStock < 0) throw new Error('El stock mínimo debe ser un número entero, 0 o mayor.');
-    const duplicate = list(userId).some((x) => x.code === p.code && x.id !== data.id);
-    if (duplicate) throw new Error(`Ya existe un producto con el código ${p.code}.`);
+    if (cache.some((x) => x.code === p.code && x.id !== data.id)) throw new Error(`Ya existe un producto con el código ${p.code}.`);
     return p;
   }
 
-  function create(userId, data) {
-    const items = list(userId);
-    const now = new Date().toISOString();
-    const product = { id: crypto.randomUUID(), ...validate(data, userId), createdAt: now, updatedAt: now };
-    items.push(product);
-    Storage.set(key(userId), items);
-    return product;
+  async function create(_userId, data) {
+    await rpc('stk_product_save', { p_token: Auth.token(), p_id: null, p: validate(data) });
+    await load();
   }
 
-  function update(userId, id, data) {
-    const items = list(userId);
-    const i = items.findIndex((x) => x.id === id);
-    if (i === -1) throw new Error('El producto ya no existe.');
-    items[i] = { ...items[i], ...validate({ ...data, id }, userId), updatedAt: new Date().toISOString() };
-    Storage.set(key(userId), items);
-    return items[i];
+  async function update(_userId, id, data) {
+    await rpc('stk_product_save', { p_token: Auth.token(), p_id: id, p: validate({ ...data, id }) });
+    await load();
   }
 
-  // Suma o resta existencias de varios productos a la vez (usado por las ventas).
-  // changes: [{ id, delta }]. Si algún producto quedaría negativo, no cambia nada.
-  function adjustStock(userId, changes) {
-    const items = list(userId);
-    for (const { id, delta } of changes) {
-      const p = items.find((x) => x.id === id);
-      if (!p) throw new Error('Uno de los productos ya no existe.');
-      if (p.stock + delta < 0) throw new Error(`No hay suficientes existencias de "${p.name}" (quedan ${p.stock}).`);
-      p.stock += delta;
-      p.updatedAt = new Date().toISOString();
-    }
-    Storage.set(key(userId), items);
+  async function remove(_userId, id) {
+    await rpc('stk_product_delete', { p_token: Auth.token(), p_id: id });
+    await load();
   }
 
-  function remove(userId, id) {
-    Storage.set(key(userId), list(userId).filter((x) => x.id !== id));
-  }
-
-  // Datos ficticios para la demostración (no repite códigos que ya existan).
   const SAMPLE = [
     // código, nombre, categoría, precio, existencias, stock mínimo, proveedor
     ['BEB-001', 'Agua purificada 600 ml', 'Bebidas', 0.50, 48, 12, 'Distribuidora Ficticia S.A.'],
@@ -118,19 +101,16 @@ const Products = (() => {
     ['OTR-044', 'Recarga telefónica $5', 'Otros', 5.00, 100, 20, 'Telefonía Ejemplo'],
   ];
 
-  function seed(userId) {
-    const items = list(userId);
-    const codes = new Set(items.map((x) => x.code));
-    const now = new Date().toISOString();
-    let added = 0;
-    for (const [code, name, category, price, stock, minStock, supplier] of SAMPLE) {
-      if (codes.has(code)) continue;
-      items.push({ id: crypto.randomUUID(), code, name, category, price, stock, minStock, supplier, description: '', createdAt: now, updatedAt: now });
-      added++;
-    }
-    Storage.set(key(userId), items);
+  // Agrega los productos de ejemplo que todavía no estén (no repite códigos).
+  async function seed() {
+    const rows = SAMPLE.map(([code, name, category, price, stock, minStock, supplier]) =>
+      ({ code, name, category, price, stock, minStock, supplier }));
+    const added = await rpc('stk_products_seed', { p_token: Auth.token(), p_rows: rows });
+    await load();
     return added;
   }
 
-  return { CATEGORIES, list, create, update, remove, seed, adjustStock };
+  const clear = () => { cache = []; };
+
+  return { CATEGORIES, list, load, create, update, remove, seed, clear };
 })();

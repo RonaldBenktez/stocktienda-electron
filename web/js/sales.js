@@ -1,61 +1,41 @@
-// Ventas. Al registrar una venta se descuentan las existencias del inventario;
-// al anularla se devuelven. Cada venta guarda una copia del nombre y precio de
-// cada producto, para que el historial no cambie si luego se edita el producto.
+// Ventas, guardadas en la tabla stk_sales de Supabase. Registrar y anular se
+// hacen con funciones de la base de datos (stk_sale_create / stk_sale_cancel)
+// que descuentan o devuelven existencias en la misma transacción.
 const Sales = (() => {
   const PAYMENT_METHODS = ['Efectivo', 'Tarjeta', 'Transferencia'];
-  const key = (userId) => `stk_sales_${userId}`;
+  let cache = [];
 
-  const list = (userId) => Storage.get(key(userId), []);
+  const normalize = (s) => ({
+    ...s,
+    total: Number(s.total),
+    items: s.items.map((l) => ({ ...l, price: Number(l.price), subtotal: Number(l.subtotal) })),
+  });
 
-  function create(userId, { items, customer, paymentMethod }) {
+  const list = () => cache;
+
+  async function load() {
+    cache = (await rpc('stk_sales_list', { p_token: Auth.token() })).map(normalize);
+    return cache;
+  }
+
+  async function create(_userId, { items, customer, paymentMethod }) {
     if (!items || items.length === 0) throw new Error('Agrega al menos un producto a la venta.');
-    const products = Products.list(userId);
-
-    const lines = items.map(({ productId, qty }) => {
-      const p = products.find((x) => x.id === productId);
-      qty = Number(qty);
-      if (!p) throw new Error('Uno de los productos ya no existe.');
-      if (!Number.isInteger(qty) || qty <= 0) throw new Error('Las cantidades deben ser enteros mayores que 0.');
-      return { productId, code: p.code, name: p.name, price: p.price, qty, subtotal: round(p.price * qty) };
+    const sale = await rpc('stk_sale_create', {
+      p_token: Auth.token(),
+      p_items: items.map((i) => ({ product_id: i.productId, qty: Number(i.qty) })),
+      p_customer: customer || '',
+      p_payment: paymentMethod,
     });
-
-    // Descuenta existencias (lanza error y no cambia nada si no alcanza).
-    Products.adjustStock(userId, lines.map((l) => ({ id: l.productId, delta: -l.qty })));
-
-    const all = list(userId);
-    const sale = {
-      id: crypto.randomUUID(),
-      number: all.reduce((m, s) => Math.max(m, s.number), 0) + 1,
-      customer: String(customer || '').trim() || 'Cliente general',
-      paymentMethod: PAYMENT_METHODS.includes(paymentMethod) ? paymentMethod : 'Efectivo',
-      items: lines,
-      total: round(lines.reduce((s, l) => s + l.subtotal, 0)),
-      status: 'completada',
-      createdAt: new Date().toISOString(),
-    };
-    all.push(sale);
-    Storage.set(key(userId), all);
-    return sale;
+    await Promise.all([load(), Products.load()]);
+    return normalize(sale);
   }
 
-  function cancel(userId, saleId) {
-    const all = list(userId);
-    const sale = all.find((s) => s.id === saleId);
-    if (!sale || sale.status === 'anulada') return;
-    // Devuelve al inventario solo los productos que todavía existen.
-    const existing = new Set(Products.list(userId).map((p) => p.id));
-    Products.adjustStock(
-      userId,
-      sale.items.filter((l) => existing.has(l.productId)).map((l) => ({ id: l.productId, delta: l.qty }))
-    );
-    sale.status = 'anulada';
-    sale.cancelledAt = new Date().toISOString();
-    Storage.set(key(userId), all);
+  async function cancel(_userId, saleId) {
+    await rpc('stk_sale_cancel', { p_token: Auth.token(), p_sale_id: saleId });
+    await Promise.all([load(), Products.load()]);
   }
 
-  function round(n) {
-    return Math.round(n * 100) / 100;
-  }
+  const clear = () => { cache = []; };
 
-  return { PAYMENT_METHODS, list, create, cancel };
+  return { PAYMENT_METHODS, list, load, create, cancel, clear };
 })();
